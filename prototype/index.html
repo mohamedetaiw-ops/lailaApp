@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Path Pulse prototype</title>
+<style>
+html,body{height:100%;margin:0}
+body{background:#0A1A36;font-family:'Atkinson Hyperlegible','Segoe UI',Roboto,system-ui,sans-serif;color:#10264A}
+a{color:#10264A}
+button{font-family:inherit;cursor:pointer}
+button[data-cmd]{border:none;text-align:left;width:100%;box-sizing:border-box}
+:focus-visible{outline:4px solid #FFE89A;outline-offset:2px;box-shadow:0 0 0 2px #10264A}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#phone{position:relative;width:390px;max-width:100%;height:100vh;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#FBF6EA;overflow:hidden}
+@media(min-width:500px){body{display:flex;align-items:center;justify-content:center}#phone{height:min(844px,calc(100vh - 32px));border-radius:36px}}
+#strip{flex:none;background:#FFE89A;font-size:12px;font-weight:700;text-align:center;padding:5px 10px}
+#view{flex:1;min-height:0;overflow-y:auto}
+.screen{display:none;min-height:100%}
+.screen.show{display:flex}
+.screen>div{flex:1;width:100%!important;height:auto!important;min-height:0!important}
+.nav{flex:none;display:flex;height:76px;background:#FFFFFF;border-top:2px solid #D3E6F3}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:700;text-decoration:none;color:#3F4E68}
+.nav a.on{color:#10264A;box-shadow:inset 0 4px 0 #10264A}
+.nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sw{flex:none;width:72px;height:44px;border-radius:22px;border:2px solid #10264A;font-size:17px;font-weight:700;background:#FFFFFF;color:#10264A}
+.sw[aria-checked="true"]{background:#10264A;color:#FBF6EA}
+#toast{position:absolute;left:16px;right:16px;top:36px;z-index:5;padding:12px 16px;border-radius:18px;background:#10264A;color:#FBF6EA;border:2px solid #FFE89A;font-size:16px;font-weight:700;display:none}
+#toast.show{display:block}
+#micBtn.live{border-color:#FFE89A;box-shadow:0 0 0 8px rgba(255,232,154,.35)}
+body.xl #view{zoom:1.12}
+</style>
+</head>
+<body>
+<div id="phone">
+<div id="strip">Clickable prototype. Wristband, GPS and map are simulated.</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<main id="view">
+<section class="screen" id="s-Activate" aria-label="Activate">
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 36px 24px 28px; background: #10264A; color: #FBF6EA; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="52" height="52" viewBox="0 0 40 40" role="img" aria-label="Path Pulse logo"><rect width="40" height="40" rx="12" fill="#FBF6EA"/><path d="M7 22h6l3-9 5 15 3-9h4" fill="none" stroke="#10264A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="19" r="3.5" fill="#2E9E90"/></svg>
+<div>
+<div style="font-size: 26px; font-weight: 700">Path Pulse</div>
+<div style="font-size: 15px; color: #D3E6F3">Feel the direction. Find your way.</div>
+</div>
+</div>
+<h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700">Welcome. Let's turn on your voice assistant.</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.4; color: #D3E6F3">This screen is read aloud when the app opens. Path Pulse needs your permission before it can hear you.</p>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; background: #1B3663">
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFE89A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+<div style="font-size: 17px; line-height: 1.35"><strong>Microphone.</strong> Used only while the listening light is on. Nothing is recorded or stored.</div>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFE89A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+<div style="font-size: 17px; line-height: 1.35"><strong>Location.</strong> Used to find where you are and guide your route.</div>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFE89A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="3"/><path d="M9 7V3h6v4M9 17v4h6v-4"/></svg>
+<div style="font-size: 17px; line-height: 1.35"><strong>Nearby devices.</strong> Used to connect your wristband over Bluetooth.</div>
+</div>
+</div>
+<a id="actVoice" href="#Main" style="margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 76px; border-radius: 38px; background: #62C6BA; color: #10264A; font-size: 24px; font-weight: 700; text-decoration: none">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+Activate Voice</a>
+<a id="actSkip" href="#Main" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 26px; border: 2px solid #D3E6F3; color: #FBF6EA; font-size: 18px; font-weight: 700; text-decoration: none">Continue without voice</a>
+<p style="margin: 0; font-size: 14px; line-height: 1.4; color: #D3E6F3">Path Pulse is an additional navigation aid. It does not replace a white cane or guide dog and cannot detect obstacles, traffic or stairs.</p>
+</div>
+</section>
+<section class="screen" id="s-Main" aria-label="Main">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 12px">
+<div style="display: flex; align-items: center; gap: 10px">
+<svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="Path Pulse logo"><rect width="40" height="40" rx="12" fill="#10264A"/><path d="M7 22h6l3-9 5 15 3-9h4" fill="none" stroke="#62C6BA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="19" r="3.5" fill="#FFE89A"/></svg>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Path Pulse</h1>
+</div>
+<a href="#Wristband" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #FFFFFF; border: 2px solid #10264A; font-size: 14px; font-weight: 700; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M9 7V3h6v4M9 17v4h6v-4"/><rect x="7" y="7" width="10" height="10" rx="3"/></svg>
+<span id="bandChip">Band off</span></a>
+</div>
+<div style="margin: 0 20px; padding: 22px 20px 24px; border-radius: 32px; background: #10264A; color: #FBF6EA; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 16px; background: #FFE89A; color: #10264A; font-size: 15px; font-weight: 700">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M9 6v12M14 9v6M19 4v16"/></svg>
+<span id="stLabel">Ready</span></div>
+<button id="micBtn" aria-label="Microphone. Tap to speak a command" style="width: 132px; height: 132px; border-radius: 66px; border: 6px solid #D3E6F3; background: #62C6BA; display: flex; align-items: center; justify-content: center">
+<svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+</button>
+<p style="margin: 0; font-size: 17px; line-height: 1.35; text-align: center; color: #D3E6F3"><span id="stHint">Tap the microphone and say a command, for example: Take me to the library.</span></p>
+</div>
+<div style="margin: 14px 20px 0; padding: 14px 16px; border-radius: 20px; background: #FFFFFF; border: 2px solid #D3E6F3">
+<div style="font-size: 13px; font-weight: 700; color: #3F4E68">Recognised request</div>
+<div style="margin-top: 4px; font-size: 20px; font-weight: 700; line-height: 1.25" id="recText">Nothing yet</div>
+</div>
+<div style="margin: 10px 20px 0; padding: 14px 16px; border-radius: 20px; background: #D3E6F3">
+<div style="font-size: 13px; font-weight: 700; color: #26385A">Path Pulse Assistant</div>
+<div style="margin-top: 4px; font-size: 18px; line-height: 1.3" id="replyText" aria-live="polite">Welcome to Path Pulse. What would you like to do?</div>
+</div>
+<form id="cmdForm" style="margin: 10px 20px 0; display: flex; gap: 8px">
+<label for="cmdInput" class="vh">Type a command</label>
+<input id="cmdInput" type="text" autocomplete="off" placeholder="Or type a command" style="flex: 1; min-width: 0; height: 52px; box-sizing: border-box; padding: 0 14px; border-radius: 18px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font: inherit; font-size: 17px">
+<button type="submit" style="height: 52px; padding: 0 16px; border-radius: 18px; border: none; background: #62C6BA; color: #10264A; font-size: 17px; font-weight: 700">Send</button>
+</form>
+<div style="margin: 14px 20px 0; font-size: 14px; font-weight: 700; color: #3F4E68">Or tap a shortcut</div>
+<div style="margin: 8px 20px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button data-cmd="where am i" style="display: flex; align-items: center; min-height: 56px; padding: 0 14px; border-radius: 18px; background: #10264A; color: #FBF6EA; font-size: 17px; font-weight: 700; text-decoration: none">Where am I?</button>
+<button data-cmd="take me to the library" style="display: flex; align-items: center; min-height: 56px; padding: 0 14px; border-radius: 18px; background: #10264A; color: #FBF6EA; font-size: 17px; font-weight: 700; text-decoration: none">Take me to…</button>
+<a href="#School" style="display: flex; align-items: center; min-height: 56px; padding: 0 14px; border-radius: 18px; background: #FFFFFF; border: 2px solid #10264A; box-sizing: border-box; font-size: 17px; font-weight: 700; text-decoration: none">School mode</a>
+<button data-cmd="connect my wristband" style="display: flex; align-items: center; min-height: 56px; padding: 0 14px; border-radius: 18px; background: #FFFFFF; border: 2px solid #10264A; box-sizing: border-box; font-size: 17px; font-weight: 700; text-decoration: none">Connect band</button>
+</div>
+
+</div>
+</section>
+<section class="screen" id="s-Navigate" aria-label="Navigate">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<div style="margin: 16px 16px 0; padding: 16px; border-radius: 24px; background: #10264A; color: #FBF6EA; display: flex; align-items: center; gap: 14px">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 20px; background: #62C6BA; display: flex; align-items: center; justify-content: center">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Left turn"><path d="M18 20v-8a3 3 0 0 0-3-3H5M9 5L5 9l4 4"/></svg>
+</div>
+<div style="min-width: 0">
+<h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700">Turn left</h1>
+<div style="margin-top: 4px; font-size: 18px; color: #D3E6F3">in 40 metres, onto Mill Lane</div>
+</div>
+</div>
+<div style="margin: 10px 16px 0; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 16px; background: #FFE89A; font-size: 15px; font-weight: 700">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="3"/><path d="M9 7V3h6v4M9 17v4h6v-4"/></svg>
+<span id="navBand">Wristband: not connected, speech only</span></div>
+<div style="position: relative; flex: 1; min-height: 230px; margin: 10px 16px 0; border-radius: 24px; overflow: hidden; border: 2px solid #D3E6F3">
+<svg viewBox="0 0 358 330" preserveAspectRatio="xMidYMid slice" style="width: 100%; height: 100%; display: block" role="img" aria-label="Map showing the walking route from your position to the destination">
+<rect width="358" height="330" fill="#E6F0F7"/>
+<rect x="-10" y="-10" width="120" height="110" rx="14" fill="#F4EFDF"/><rect x="150" y="-10" width="110" height="110" rx="14" fill="#F4EFDF"/><rect x="300" y="-10" width="80" height="110" rx="14" fill="#CDE9DD"/>
+<rect x="-10" y="140" width="120" height="90" rx="14" fill="#F4EFDF"/><rect x="150" y="140" width="110" height="90" rx="14" fill="#CDE9DD"/><rect x="300" y="140" width="80" height="90" rx="14" fill="#F4EFDF"/>
+<rect x="-10" y="270" width="120" height="80" rx="14" fill="#F4EFDF"/><rect x="150" y="270" width="230" height="80" rx="14" fill="#F4EFDF"/>
+<path d="M130 300V120H280V56" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M130 300V120H280V56" fill="none" stroke="#10264A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M130 300V236" fill="none" stroke="#62C6BA" stroke-width="8" stroke-linecap="round"/>
+<circle cx="130" cy="236" r="16" fill="#FFFFFF"/><circle cx="130" cy="236" r="10" fill="#10264A"/>
+<path d="M280 56c-9-11-14-18-14-25a14 14 0 0 1 28 0c0 7-5 14-14 25z" fill="#10264A" stroke="#FFFFFF" stroke-width="3"/><circle cx="280" cy="31" r="5" fill="#FFE89A"/>
+</svg>
+<div style="position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 10px; background: #FFFFFF; font-size: 12px; font-weight: 700; color: #26385A">Sample map. The app shows a live Mapbox map.</div>
+</div>
+<div style="margin: 10px 16px 0; padding: 14px 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="min-width: 0">
+<div style="font-size: 13px; font-weight: 700; color: #3F4E68">Destination</div>
+<div style="font-size: 21px; font-weight: 700; line-height: 1.2" id="destName">Central Library</div>
+<div style="margin-top: 2px; font-size: 16px; color: #26385A">350 metres, about 5 minutes (sample)</div>
+</div>
+<button aria-label="Speak a command" data-mic style="width: 68px; height: 68px; flex: none; border-radius: 34px; border: 4px solid #10264A; background: #62C6BA; display: flex; align-items: center; justify-content: center">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+</button>
+</div>
+<div style="margin: 10px 16px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<button data-nav="Repeat" style="min-height: 56px; border-radius: 18px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 17px; font-weight: 700">Repeat</button>
+<button data-nav="Pause" style="min-height: 56px; border-radius: 18px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 17px; font-weight: 700">Pause</button>
+<button data-nav="Stop" style="min-height: 56px; border-radius: 18px; border: 2px solid #10264A; background: #10264A; color: #FBF6EA; font-size: 17px; font-weight: 700">Stop</button>
+</div>
+
+</div>
+</section>
+<section class="screen" id="s-School" aria-label="School">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<div style="padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 700">School Navigation</h1>
+<div style="padding: 6px 12px; border-radius: 14px; background: #FFE89A; font-size: 13px; font-weight: 700">Demo map</div>
+</div>
+<div style="margin: 14px 20px 0; padding: 18px; border-radius: 24px; background: #10264A; color: #FBF6EA">
+<div style="font-size: 14px; font-weight: 700; color: #D3E6F3"><span id="schStep">Next direction, step 2 of 3</span></div>
+<div style="margin-top: 6px; display: flex; align-items: center; gap: 14px">
+<div style="width: 56px; height: 56px; flex: none; border-radius: 18px; background: #62C6BA; display: flex; align-items: center; justify-content: center">
+<span id="schIcon" style="display: flex"></span>
+</div>
+<div style="font-size: 22px; font-weight: 700; line-height: 1.2" id="schInstr"></div>
+</div>
+</div>
+<div style="margin: 14px 20px 0; padding: 6px 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 14px; min-height: 60px; border-bottom: 2px solid #E6F0F7">
+<span id="ck0i" style="display: flex"></span>
+<div><div style="font-size: 19px; font-weight: 700">Main entrance</div><div style="font-size: 14px; color: #3F4E68" id="ck0s"></div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 60px; border-bottom: 2px solid #E6F0F7">
+<span id="ck1i" style="display: flex"></span>
+<div><div style="font-size: 19px; font-weight: 700">Main hallway</div><div style="font-size: 14px; color: #3F4E68" id="ck1s"></div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 60px; border-bottom: 2px solid #E6F0F7">
+<span id="ck2i" style="display: flex"></span>
+<div><div style="font-size: 19px; font-weight: 700">Library entrance</div><div style="font-size: 14px; color: #3F4E68" id="ck2s"></div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 60px">
+<span id="ck3i" style="display: flex"></span>
+<div><div style="font-size: 19px; font-weight: 700">Library</div><div style="font-size: 14px; color: #3F4E68" id="ck3s"></div></div>
+</div>
+</div>
+<button id="schNext" style="margin: 14px 20px 0; min-height: 72px; border-radius: 36px; border: none; background: #62C6BA; color: #10264A; font-size: 22px; font-weight: 700"></button>
+<p style="margin: 10px 20px 0; font-size: 16px; line-height: 1.35; text-align: center; color: #26385A">Or say "Next checkpoint". You confirm each checkpoint yourself. The app does not track your position indoors.</p>
+<div style="margin: 12px 20px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button data-sch="repeat" style="min-height: 56px; border-radius: 18px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 17px; font-weight: 700">Repeat direction</button>
+<button data-sch="stop" style="min-height: 56px; border-radius: 18px; border: 2px solid #10264A; background: #10264A; color: #FBF6EA; font-size: 17px; font-weight: 700">Stop</button>
+</div>
+
+</div>
+</section>
+<section class="screen" id="s-Wristband" aria-label="Wristband">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<h1 style="margin: 0; padding: 20px 20px 0; font-size: 26px; font-weight: 700">Wristband</h1>
+<div style="margin: 14px 20px 0; padding: 20px; border-radius: 24px; background: #10264A; color: #FBF6EA; display: flex; align-items: center; gap: 16px">
+<div style="width: 72px; height: 72px; flex: none; border-radius: 36px; background: #62C6BA; display: flex; align-items: center; justify-content: center">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="3"/><path d="M9 7V3h6v4M9 17v4h6v-4"/></svg>
+</div>
+<div>
+<div style="font-size: 26px; font-weight: 700; line-height: 1.1"><span id="bandTitle">Not connected</span></div>
+<div style="margin-top: 4px; font-size: 16px; line-height: 1.3; color: #D3E6F3"><span id="bandText">Turn the wristband on, then connect.</span></div>
+</div>
+</div>
+<button id="bandToggle" style="margin: 12px 20px 0; min-height: 64px; border-radius: 32px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 20px; font-weight: 700">Connect wristband</button>
+<div style="margin: 18px 20px 0; font-size: 15px; font-weight: 700; color: #3F4E68">Test the signals</div>
+<div style="margin: 8px 20px 0; display: flex; flex-direction: column; gap: 10px">
+<button data-test="L" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 18px; border-radius: 22px; border: 2px solid #D3E6F3; background: #FFFFFF; color: #10264A; text-align: left">
+<span><span style="display: block; font-size: 20px; font-weight: 700">Test left</span><span style="display: block; font-size: 15px; color: #3F4E68">2 short pulses</span></span>
+<svg width="84" height="28" viewBox="0 0 84 28" aria-hidden="true"><rect x="0" y="4" width="20" height="20" rx="6" fill="#10264A"/><rect x="28" y="4" width="20" height="20" rx="6" fill="#10264A"/></svg>
+</button>
+<button data-test="R" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 18px; border-radius: 22px; border: 2px solid #D3E6F3; background: #FFFFFF; color: #10264A; text-align: left">
+<span><span style="display: block; font-size: 20px; font-weight: 700">Test right</span><span style="display: block; font-size: 15px; color: #3F4E68">3 short pulses</span></span>
+<svg width="84" height="28" viewBox="0 0 84 28" aria-hidden="true"><rect x="0" y="4" width="20" height="20" rx="6" fill="#10264A"/><rect x="28" y="4" width="20" height="20" rx="6" fill="#10264A"/><rect x="56" y="4" width="20" height="20" rx="6" fill="#10264A"/></svg>
+</button>
+<button data-test="A" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 18px; border-radius: 22px; border: 2px solid #D3E6F3; background: #FFFFFF; color: #10264A; text-align: left">
+<span><span style="display: block; font-size: 20px; font-weight: 700">Test arrival</span><span style="display: block; font-size: 15px; color: #3F4E68">1 long pulse</span></span>
+<svg width="84" height="28" viewBox="0 0 84 28" aria-hidden="true"><rect x="0" y="4" width="76" height="20" rx="6" fill="#10264A"/></svg>
+</button>
+<button data-test="S" style="min-height: 60px; border-radius: 22px; border: none; background: #10264A; color: #FBF6EA; font-size: 20px; font-weight: 700">Stop the motor</button>
+</div>
+<p style="margin: 14px 20px 0; font-size: 15px; line-height: 1.35; color: #26385A">Say "Connect my wristband" or "Test the left vibration". In this prototype the connection is simulated. On a phone, the test buttons vibrate the phone itself.</p>
+
+</div>
+</section>
+<section class="screen" id="s-Settings" aria-label="Settings">
+<div style="width: 390px;  box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<h1 style="margin: 0; padding: 20px 20px 0; font-size: 26px; font-weight: 700">Settings</h1>
+<p style="margin: 6px 20px 0; font-size: 16px; line-height: 1.35; color: #26385A">Every setting also works by voice, for example "Speak slower" or "Turn voice guidance off".</p>
+<div style="margin: 14px 20px 0; padding: 16px; border-radius: 24px; background: #10264A; color: #FBF6EA; display: flex; flex-direction: column; gap: 14px">
+<div>
+<label for="vol" style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 700"><span>Voice volume</span><span id="volLbl">80%</span></label>
+<input id="vol" type="range" min="0" max="100" value="80" style="width: 100%; height: 36px; margin: 6px 0 0; accent-color: #62C6BA">
+</div>
+<div>
+<label for="rate" style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 700"><span>Speaking speed</span><span id="rateLbl">Slow</span></label>
+<input id="rate" type="range" min="0" max="100" value="35" style="width: 100%; height: 36px; margin: 6px 0 0; accent-color: #62C6BA">
+</div>
+</div>
+<h2 style="margin: 18px 20px 8px; font-size: 15px; font-weight: 700; color: #3F4E68">Voice</h2>
+<div style="margin: 0 20px; padding: 0 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: none">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Voice guidance</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Speak route directions aloud</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Voice guidance" data-key="Voice guidance">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Hands-free listening</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Listen again after each reply</div></div>
+<button class="sw" role="switch" aria-checked="false" aria-label="Hands-free listening" data-key="Hands-free listening">Off</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Show recognised words</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Display what the assistant heard</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Show recognised words" data-key="Show recognised words">On</button>
+</div>
+</div>
+<h2 style="margin: 18px 20px 8px; font-size: 15px; font-weight: 700; color: #3F4E68">Vibration</h2>
+<div style="margin: 0 20px; padding: 0 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: none">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Wristband signals</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Send turn signals to the wristband</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Wristband signals" data-key="Wristband signals">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Repeat at the turn</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Signal on approach and again at the turn</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Repeat at the turn" data-key="Repeat at the turn">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Phone vibration fallback</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Use the phone when no wristband is connected</div></div>
+<button class="sw" role="switch" aria-checked="false" aria-label="Phone vibration fallback" data-key="Phone vibration fallback">Off</button>
+</div>
+</div>
+<h2 style="margin: 18px 20px 8px; font-size: 15px; font-weight: 700; color: #3F4E68">Navigation</h2>
+<div style="margin: 0 20px; padding: 0 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: none">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Automatic rerouting</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Find a new route if you leave the path</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Automatic rerouting" data-key="Automatic rerouting">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Announce distances</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Only when the map service provides them</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Announce distances" data-key="Announce distances">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Distances in steps</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Speak steps instead of metres</div></div>
+<button class="sw" role="switch" aria-checked="false" aria-label="Distances in steps" data-key="Distances in steps">Off</button>
+</div>
+</div>
+<h2 style="margin: 18px 20px 8px; font-size: 15px; font-weight: 700; color: #3F4E68">Accessibility</h2>
+<div style="margin: 0 20px; padding: 0 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: none">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Sound cues</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Short tones for listening, done and errors</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Sound cues" data-key="Sound cues">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Extra large text</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Bigger text on every screen</div></div>
+<button class="sw" role="switch" aria-checked="false" aria-label="Extra large text" data-key="Extra large text">Off</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Keep screen on</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Stay awake during navigation</div></div>
+<button class="sw" role="switch" aria-checked="false" aria-label="Keep screen on" data-key="Keep screen on">Off</button>
+</div>
+</div>
+<h2 style="margin: 18px 20px 8px; font-size: 15px; font-weight: 700; color: #3F4E68">Privacy</h2>
+<div style="margin: 0 20px; padding: 0 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: none">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">Precise location</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Needed for walking directions</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="Precise location" data-key="Precise location">On</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 2px solid #E6F0F7">
+<div style="min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">On-device speech</div><div style="margin-top: 2px; font-size: 14px; line-height: 1.3; color: #3F4E68">Audio stays on the phone when supported</div></div>
+<button class="sw" role="switch" aria-checked="true" aria-label="On-device speech" data-key="On-device speech">On</button>
+</div>
+</div>
+
+<p style="margin: 10px 20px 0; font-size: 14px; line-height: 1.35; color: #26385A">Path Pulse never stores audio and has no account. Location is sent only to the map service for search and routes.</p>
+<a href="#Connectivity" style="margin: 16px 20px 0; display: flex; align-items: center; justify-content: space-between; min-height: 68px; padding: 0 18px; border-radius: 22px; background: #D3E6F3; font-size: 19px; font-weight: 700; text-decoration: none">
+<span>Connectivity and permissions</span>
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+</a>
+<a href="#Activate" style="margin: 10px 20px 0; display: flex; align-items: center; min-height: 60px; padding: 0 18px; border-radius: 22px; background: #FFFFFF; border: 2px solid #D3E6F3; font-size: 18px; font-weight: 700; text-decoration: none">Replay the welcome and safety message</a>
+<button id="resetBtn" style="margin: 10px 20px 16px; min-height: 60px; border-radius: 22px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 18px; font-weight: 700">Reset all settings</button>
+
+</div>
+</section>
+<section class="screen" id="s-Connectivity" aria-label="Connectivity">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF6EA; color: #10264A; display: flex; flex-direction: column">
+<div style="padding: 20px 20px 0; display: flex; align-items: center; gap: 10px">
+<a href="#Settings" aria-label="Back to settings" style="width: 44px; height: 44px; flex: none; border-radius: 22px; border: 2px solid #10264A; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<h1 style="margin: 0; font-size: 26px; font-weight: 700">Connectivity</h1>
+</div>
+<div style="margin: 12px 20px 0; padding: 14px 16px; border-radius: 24px; background: #10264A; color: #FBF6EA">
+<div style="font-size: 21px; font-weight: 700; line-height: 1.2" id="connCount">2 things need attention</div>
+<div style="margin-top: 4px; font-size: 15px; line-height: 1.35; color: #D3E6F3">Say "Check my connections" to hear this list. Apart from Internet and Wristband, the states shown are samples.</div>
+</div>
+<div style="margin: 12px 20px 0; padding: 4px 16px; border-radius: 24px; background: #FFFFFF; border: 2px solid #D3E6F3; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: none">
+<span id="connBandIcon" style="display: flex"><svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Needs attention"><path d="M16 3l14 25H2z" fill="#FFE89A" stroke="#10264A" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 12v8M16 23.5v.5" stroke="#10264A" stroke-width="3" stroke-linecap="round"/></svg></span>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Wristband</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68" id="connBand">Not connected</div></div>
+<button id="connBandBtn" style="flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: none; background: #62C6BA; color: #10264A; font-size: 16px; font-weight: 700">Connect</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Bluetooth</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">On</div></div>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Location and GPS</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">On, good accuracy</div></div>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Internet</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68" id="connNet">Online</div></div>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Needs attention"><path d="M16 3l14 25H2z" fill="#FFE89A" stroke="#10264A" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 12v8M16 23.5v.5" stroke="#10264A" stroke-width="3" stroke-linecap="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Map service</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">Not configured, token missing</div></div>
+<button id="connMapHelp" style="flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: none; background: #62C6BA; color: #10264A; font-size: 16px; font-weight: 700">Help</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Microphone</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">Allowed</div></div>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Speech voice</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">English voice installed</div></div>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 0; border-top: 2px solid #E6F0F7">
+<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex: 1; min-width: 0"><div style="font-size: 18px; font-weight: 700; line-height: 1.2">Notifications</div><div style="font-size: 14px; line-height: 1.3; color: #3F4E68">Allowed</div></div>
+
+</div>
+</div>
+<button id="connCheck" style="margin: 12px 20px 12px; min-height: 56px; border-radius: 28px; border: 2px solid #10264A; background: #FFFFFF; color: #10264A; font-size: 18px; font-weight: 700">Read the list aloud</button>
+
+</div>
+</section>
+
+</main>
+<nav class="nav" id="nav" aria-label="Main">
+<a href="#Main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+<a href="#Navigate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z"/></svg>Navigate</a>
+<a href="#School"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5-9 5zM7 12v5c3 2 7 2 10 0v-5"/></svg>School</a>
+<a href="#Wristband"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="3"/><path d="M9 7V3h6v4M9 17v4h6v-4"/></svg>Band</a>
+<a href="#Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Settings</a>
+</nav>
+</div>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var S={voice:false,vol:0.8,rate:0.9,guidance:true,band:false,connecting:false,sch:1,last:'',paused:false,phase:'Ready',sw:{}};
+var NAMES=['Activate','Main','Navigate','School','Wristband','Settings','Connectivity'];
+var synth=window.speechSynthesis||null;
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+var ICON={
+done:'<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+cur:'<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#62C6BA" stroke="#10264A" stroke-width="4"/><circle cx="16" cy="16" r="4" fill="#10264A"/></svg>',
+next:'<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#FFFFFF" stroke="#10264A" stroke-width="3" stroke-dasharray="5 4"/></svg>',
+dest:'<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30c-8-9-11-14-11-19a11 11 0 0 1 22 0c0 5-3 10-11 19z" fill="#FFFFFF" stroke="#10264A" stroke-width="3"/><circle cx="16" cy="11" r="3.5" fill="#10264A"/></svg>',
+ok:'<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Working"><circle cx="16" cy="16" r="15" fill="#10264A"/><path d="M9 16.5l5 5 9-10" fill="none" stroke="#FBF6EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+warn:'<svg width="28" height="28" viewBox="0 0 32 32" role="img" aria-label="Needs attention"><path d="M16 3l14 25H2z" fill="#FFE89A" stroke="#10264A" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 12v8M16 23.5v.5" stroke="#10264A" stroke-width="3" stroke-linecap="round"/></svg>'
+};
+function turn(d){var p=d==='L'?'M18 20v-8a3 3 0 0 0-3-3H5M9 5L5 9l4 4':d==='R'?'M6 20v-8a3 3 0 0 1 3-3h10M15 5l4 4-4 4':'M12 20V5M6 11l6-6 6 6';
+var l=d==='L'?'Left turn':d==='R'?'Right turn':'Straight ahead';
+return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#10264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+l+'"><path d="'+p+'"/></svg>';}
+var CK=['Main entrance','Main hallway','Library entrance','Library'];
+var INS=[{t:'Walk straight ahead into the main hallway.',d:'S'},{t:'Follow the main hallway, then turn right at the library entrance.',d:'R'},{t:'Turn left through the library door.',d:'L'}];
+var HINT={Ready:'Tap the microphone and say a command, for example: Take me to the library.',Listening:'Listening. Say a command now.',Processing:'Working out what you asked for.',Speaking:'Reading the answer aloud. Say Repeat that to hear it again.'};
+
+function setPhase(p){S.phase=p;$('stLabel').textContent=p;$('stHint').textContent=HINT[p];$('micBtn').classList.toggle('live',p==='Listening');}
+function current(){var h=(location.hash||'').replace('#','');return NAMES.indexOf(h)>=0?h:'Activate';}
+function go(n){if(current()===n){show();}else{location.hash=n;}}
+function show(){var c=current();NAMES.forEach(function(n){$('s-'+n).classList.toggle('show',n===c);});
+$('nav').style.display=c==='Activate'?'none':'flex';
+var tab=c==='Connectivity'?'Settings':c;
+Array.prototype.forEach.call($('nav').querySelectorAll('a'),function(a){var on=a.getAttribute('href')==='#'+tab;a.classList.toggle('on',on);if(on){a.setAttribute('aria-current','page');}else{a.removeAttribute('aria-current');}});
+$('view').scrollTop=0;}
+function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){el.classList.remove('show');},3200);}
+function say(text,isGuidance){S.last=text;$('replyText').textContent=text;
+if(current()!=='Main'){toast(text);}
+if(!S.voice||!synth||(isGuidance&&!S.guidance)){setPhase('Ready');return;}
+try{synth.cancel();var u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=S.rate;u.volume=S.vol;
+u.onstart=function(){setPhase('Speaking');};u.onend=function(){setPhase('Ready');};u.onerror=function(){setPhase('Ready');};
+synth.speak(u);}catch(e){setPhase('Ready');}}
+var PAT={L:[200,200,200],R:[200,200,200,200,200],A:[800],C:[200],W:[800,200,800],S:[0]};
+var PNAME={L:'left, 2 short pulses',R:'right, 3 short pulses',A:'arrived, 1 long pulse',C:'confirmation, 1 short pulse',W:'attention, 2 long pulses',S:'stop'};
+function pulse(c){if(!S.band){return false;}try{if(navigator.vibrate){navigator.vibrate(PAT[c]);}}catch(e){}
+$('navBand').textContent='Wristband: '+PNAME[c]+' (simulated)';return true;}
+function renderBand(){var t=S.connecting?'Connecting':S.band?'Connected':'Not connected';
+$('bandTitle').textContent=t;$('bandText').textContent=S.connecting?'Searching for PATH PULSE.':S.band?'PATH PULSE is linked (simulated in this prototype).':'Turn the wristband on, then connect.';
+$('bandToggle').textContent=S.band?'Disconnect wristband':'Connect wristband';
+$('bandChip').textContent=S.band?'Band on':'Band off';
+$('connBand').textContent=t+(S.band?' (simulated)':'');$('connBandIcon').innerHTML=S.band?ICON.ok:ICON.warn;$('connBandBtn').textContent=S.band?'Disconnect':'Connect';
+$('connCount').textContent=S.band?'1 thing needs attention':'2 things need attention';
+if(!S.band){$('navBand').textContent='Wristband: not connected, speech only';}
+$('connNet').textContent=navigator.onLine===false?'Offline':'Online';}
+function connectBand(){if(S.band){say('Your wristband is already connected.');return;}if(S.connecting){return;}
+S.connecting=true;renderBand();say('Searching for your Path Pulse wristband.');
+setTimeout(function(){S.connecting=false;S.band=true;renderBand();pulse('C');say('Your wristband is connected. In this prototype the connection is simulated.');},1800);}
+function disconnectBand(){if(!S.band){say('Your wristband is not connected.');return;}S.band=false;renderBand();say('Your wristband is disconnected.');}
+function testSignal(c){if(!S.band){say('Your wristband is not connected. Connect it first.');return;}pulse(c);
+say(c==='S'?'The motor has stopped.':'Sending the '+(c==='L'?'left':c==='R'?'right':'arrival')+' signal: '+PNAME[c].split(', ')[1]+'.');}
+function renderSchool(){var k=S.sch,arr=k>=3;
+$('schStep').textContent=arr?'Arrived':'Next direction, step '+(k+1)+' of 3';
+$('schInstr').textContent=arr?'You have arrived at the library.':INS[k].t;
+$('schIcon').innerHTML=arr?turn('S'):turn(INS[k].d);
+for(var i=0;i<4;i++){var ic,tx;if(i<k){ic=ICON.done;tx='Confirmed';}else if(i===k){ic=arr?ICON.done:ICON.cur;tx=arr?'You are here':'Last confirmed checkpoint';}
+else if(i===k+1){ic=i===3?ICON.dest:ICON.next;tx=i===3?'Destination, next checkpoint':'Next checkpoint';}else{ic=i===3?ICON.dest:ICON.next;tx=i===3?'Destination':'Later';}
+$('ck'+i+'i').innerHTML=ic;$('ck'+i+'s').textContent=tx;}
+$('schNext').textContent=arr?'Start the route again':"I'm at the "+CK[k+1].toLowerCase();}
+function schoolNext(){if(S.sch>=3){S.sch=0;renderSchool();say('Starting again from the main entrance. '+INS[0].t,true);return;}
+S.sch++;renderSchool();if(S.sch>=3){pulse('A');say('You have arrived at the library.',true);}else{var d=INS[S.sch].d;if(d!=='S'){pulse(d);}say(CK[S.sch]+' confirmed. '+INS[S.sch].t,true);}}
+function title(s){return s.replace(/\b[a-z]/g,function(c){return c.toUpperCase();});}
+function setRate(r){S.rate=Math.max(0.6,Math.min(1.2,r));var v=Math.round((S.rate-0.6)/0.6*100);$('rate').value=v;$('rateLbl').textContent=v<45?'Slow':v<75?'Normal':'Fast';}
+function setVol(v){S.vol=Math.max(0,Math.min(1,v));$('vol').value=Math.round(S.vol*100);$('volLbl').textContent=Math.round(S.vol*100)+'%';}
+function setSwitch(key,on){var b=document.querySelector('.sw[data-key="'+key+'"]');if(!b){return;}b.setAttribute('aria-checked',on?'true':'false');b.textContent=on?'On':'Off';S.sw[key]=on;
+if(key==='Voice guidance'){S.guidance=on;}if(key==='Extra large text'){document.body.classList.toggle('xl',on);}
+if(key==='Show recognised words'){$('recText').parentNode.style.display=on?'':'none';}}
+var NAVI='Your next turn is left, in 40 metres.';
+function handle(raw){raw=(raw||'').trim();if(!raw){return;}$('recText').textContent=raw;setPhase('Processing');
+var t=raw.toLowerCase().replace(/[.,!?]/g,'').replace(/\b(please|hey|hello|hi|path pulse)\b/g,'').replace(/\s+/g,' ').trim().replace(/^(can you|could you|would you|will you) /,'');var m;
+if(!t){say('Hello. What would you like to do?');}
+else if(/^help|what can you do/.test(t)){say('I can find destinations, guide you along a route, run school navigation, connect and test your wristband, and change voice settings. Try saying: take me to the library.');}
+else if(/where am i/.test(t)){say('This prototype has no location access. In the app I will check your position and tell you the place you are near.');}
+else if(/is my (wristband|band) connected/.test(t)){say(S.band?'Yes, your wristband is connected.':'No, your wristband is not connected.');}
+else if(/disconnect/.test(t)){disconnectBand();}
+else if(/(connect|pair).*(wristband|band)/.test(t)){go('Wristband');connectBand();}
+else if(/test.*left/.test(t)){testSignal('L');}
+else if(/test.*right/.test(t)){testSignal('R');}
+else if(/next checkpoint/.test(t)){go('School');schoolNext();}
+else if(/stop school/.test(t)){go('Main');say('School navigation has stopped.');}
+else if(/school/.test(t)){go('School');renderSchool();say('School navigation is open. '+$('schInstr').textContent,true);}
+else if(/check my connections|connectivity|connections/.test(t)){go('Connectivity');readConnections();}
+else if(/stop listening/.test(t)){say('Listening is off. Tap the microphone when you need me.');}
+else if(/^stop|stop navigation/.test(t)){stopNav();}
+else if(/pause/.test(t)){S.paused=true;renderNav();say('Navigation paused.');}
+else if(/resume/.test(t)){S.paused=false;renderNav();say('Navigation resumed. '+NAVI,true);}
+else if(/start navigation/.test(t)){go('Navigate');S.paused=false;renderNav();pulse('C');say('Navigation started. Follow the spoken directions and vibration signals. '+NAVI,true);}
+else if(/repeat|say that again/.test(t)){say(S.last||'There is nothing to repeat yet.');}
+else if(/how far|how long/.test(t)){say('Your destination is 350 metres away, about 5 minutes. These are sample values in this prototype.');}
+else if(/find a destination|open navigation/.test(t)){go('Navigate');say('Navigation is open. Tell me where you want to go.');}
+else if((m=t.match(/(?:take me to|i want to go to|navigate to|go to|find|where is)\s+(?:the\s+|a\s+|my\s+)?(.+)/))&&!/^(home|settings)$/.test(m[1])){var d=title(m[1]);$('destName').textContent=d;go('Navigate');S.paused=false;renderNav();say('Of course. I will find '+m[1]+' and calculate a walking route. This prototype shows a sample route. Say start navigation when you are ready.');}
+else if(/louder|turn up/.test(t)){setVol(S.vol+0.2);say('I will speak louder.');}
+else if(/quieter|turn down/.test(t)){setVol(S.vol-0.2);say('I will speak more quietly.');}
+else if(/slower/.test(t)){setRate(S.rate-0.15);say('I will speak slower.');}
+else if(/faster/.test(t)){setRate(S.rate+0.15);say('I will speak faster.');}
+else if(/voice guidance off/.test(t)){setSwitch('Voice guidance',false);say('Voice guidance is off. I will still answer your questions.');}
+else if(/voice guidance on/.test(t)){setSwitch('Voice guidance',true);say('Voice guidance is on.');}
+else if(/home/.test(t)){go('Main');say('You are on the home screen.');}
+else if(/settings/.test(t)){go('Settings');say('Settings are open.');}
+else{say("Sorry, I didn't understand that. Could you please say it again?");}}
+function renderNav(){var b=document.querySelector('[data-nav="Pause"]');b.textContent=S.paused?'Resume':'Pause';}
+function stopNav(){S.paused=false;renderNav();pulse('S');go('Main');say('Navigation has stopped. Your wristband is no longer receiving turn instructions.');}
+function readConnections(){renderBand();var online=navigator.onLine!==false;
+say((S.band?'One thing needs attention. ':'Two things need attention. ')+(S.band?'':'Your wristband is not connected. ')+'The map service is not configured. '+(online?'Internet is online. ':'Internet is offline. ')+'The other items are sample states in this prototype.');}
+function listen(){go('Main');if(!SR){say('Voice recognition is not available in this browser. Type a command in the box instead.');$('cmdInput').focus();return;}
+try{if(synth){synth.cancel();}var r=new SR();r.lang='en-US';r.interimResults=false;var got=false;setPhase('Listening');
+r.onresult=function(e){got=true;handle(e.results[0][0].transcript);};
+r.onerror=function(e){got=true;say(e.error==='not-allowed'||e.error==='service-not-allowed'?'I cannot hear you because microphone access is blocked here. Type a command in the box instead.':"Sorry, I didn't catch that. Please try again.");};
+r.onend=function(){if(!got){setPhase('Ready');}};r.start();}
+catch(e){say('Voice recognition could not start here. Type a command in the box instead.');}}
+
+document.addEventListener('click',function(ev){var el=ev.target.closest('button,a');if(!el){return;}
+if(el.id==='actVoice'){S.voice=true;setTimeout(function(){say('Welcome to Path Pulse. Your voice-controlled navigation assistant. I can help you find destinations, follow routes, connect your wristband and control your navigation settings. What would you like to do?');},50);return;}
+if(el.id==='actSkip'){S.voice=false;if(synth){synth.cancel();}return;}
+if(el.id==='micBtn'||el.hasAttribute('data-mic')){listen();return;}
+if(el.dataset.cmd){handle(el.dataset.cmd);return;}
+if(el.id==='bandToggle'||el.id==='connBandBtn'){if(S.band){disconnectBand();}else{connectBand();}return;}
+if(el.dataset.test){testSignal(el.dataset.test);return;}
+if(el.dataset.nav==='Repeat'){say(NAVI,true);return;}
+if(el.dataset.nav==='Pause'){handle(S.paused?'resume navigation':'pause navigation');return;}
+if(el.dataset.nav==='Stop'){stopNav();return;}
+if(el.id==='schNext'){schoolNext();return;}
+if(el.dataset.sch==='repeat'){say($('schInstr').textContent,true);return;}
+if(el.dataset.sch==='stop'){go('Main');say('School navigation has stopped.');return;}
+if(el.classList.contains('sw')){var on=el.getAttribute('aria-checked')!=='true';setSwitch(el.dataset.key,on);toast(el.dataset.key+' is '+(on?'on':'off'));return;}
+if(el.id==='resetBtn'){Object.keys(DEF).forEach(function(k){setSwitch(k,DEF[k]);});setVol(0.8);setRate(0.9);say('All settings are back to their defaults.');return;}
+if(el.id==='connMapHelp'){say('The map service needs a Mapbox access token. Until it is added, outdoor maps and routes are unavailable. School navigation and the wristband still work.');return;}
+if(el.id==='connCheck'){readConnections();return;}});
+$('cmdForm').addEventListener('submit',function(e){e.preventDefault();var v=$('cmdInput').value;$('cmdInput').value='';handle(v);});
+$('vol').addEventListener('input',function(){setVol(this.value/100);});
+$('rate').addEventListener('input',function(){setRate(0.6+this.value/100*0.6);});
+var DEF={};Array.prototype.forEach.call(document.querySelectorAll('.sw'),function(b){DEF[b.dataset.key]=b.getAttribute('aria-checked')==='true';});
+window.addEventListener('hashchange',show);window.addEventListener('online',renderBand);window.addEventListener('offline',renderBand);
+setRate(0.9);renderBand();renderSchool();show();
+})();
+</script>
+</body>
+</html>
