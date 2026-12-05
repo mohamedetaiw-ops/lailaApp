@@ -45,7 +45,7 @@ enum class Phase(val label: String, val hint: String) {
 
 enum class ConnAction(val label: String) {
     CONNECT_BAND("Connect"), DISCONNECT_BAND("Disconnect"), BLUETOOTH_SETTINGS("Turn on"),
-    LOCATION_PERMISSION("Allow"), LOCATION_SETTINGS("Turn on"), MIC_PERMISSION("Allow"),
+    LOCATION_PERMISSION("Allow"), LOCATION_SETTINGS("Turn on"), MIC_PERMISSION("Allow"), BLUETOOTH_PERMISSION("Allow"),
     VOICE_SETTINGS("Fix"), MAP_HELP("Help"),
 }
 
@@ -72,6 +72,9 @@ data class UiState(
     val schoolMapName: String = "",
     val schoolPlaces: List<SchoolLocation> = emptyList(),
     val conn: List<ConnItem> = emptyList(),
+    val found: List<FoundDevice> = emptyList(),
+    val savedBands: List<SavedBand> = emptyList(),
+    val bandNote: String = "",
     val mapConfigured: Boolean = false,
 )
 
@@ -80,6 +83,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     private sealed interface Pending {
         data class SchoolTo(val place: SchoolLocation) : Pending
         data object ResetSettings : Pending
+        data class PickBand(val choices: List<FoundDevice>) : Pending
     }
 
     private val ctx: Context = app.applicationContext
@@ -98,6 +102,9 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     private var relistenAfterSpeech = false
     private var triedOnline = false
     private var reconnecting = false
+    private var reconnectTries = 0
+    private var triedSaved = false
+    private var matchSeen = false
 
     /** Set by the activity. Asks Android for permissions and reports whether all were granted. */
     var permissionRequester: ((Array<String>, (Boolean) -> Unit) -> Unit)? = null
@@ -113,6 +120,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             schoolMapName = schoolMap.name,
             schoolPlaces = schoolMap.locations.filter { it.type != "hallway" && it.type != "checkpoint" },
             mapConfigured = BuildConfig.MAPBOX_ACCESS_TOKEN.isNotBlank(),
+            savedBands = store.bands,
             reply = "Welcome to Path Pulse. What would you like to do?",
         )
     )
@@ -120,7 +128,12 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     private val speaker = Speaker(ctx, onStart = { setPhase(Phase.SPEAKING) }, onDone = { onSpeechDone() })
     private val listener = Listener(ctx, onResult = { onHeard(it) }, onError = { onListenError(it) })
-    private val band = WristbandManager(ctx, onState = { s -> _ui.update { it.copy(band = s) }; refreshConnectivity() }, onEvent = { onBandEvent(it) })
+    private val band = WristbandManager(
+        ctx,
+        onState = { s -> _ui.update { it.copy(band = s) }; refreshConnectivity() },
+        onEvent = { onBandEvent(it) },
+        onDevices = { list -> onDevicesFound(list) },
+    )
 
     private val settings: AppSettings get() = _ui.value.settings
 
@@ -226,21 +239,46 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- First run ----------
 
+    private fun setupPermissions(withMic: Boolean): Array<String> {
+        val list = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (withMic) list.add(0, Manifest.permission.RECORD_AUDIO)
+        list.addAll(bluetoothPermissions())
+        return list.distinct().toTypedArray()
+    }
+
+    /** After the permission prompts: says what is still missing and asks Android to turn Bluetooth on. */
+    private fun setupNotes(withMic: Boolean): String {
+        val notes = StringBuilder()
+        if (withMic && !has(Manifest.permission.RECORD_AUDIO)) {
+            notes.append(" Microphone permission is off, so I cannot hear you yet. Tap the microphone when you want to allow it.")
+        }
+        val locationAllowed = has(Manifest.permission.ACCESS_FINE_LOCATION) || has(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (!locationAllowed) notes.append(" Location permission is off, so I cannot tell you where you are.")
+        else if (!LocationManagerCompat.isLocationEnabled(lm)) notes.append(" Location is turned off on this phone. You can turn it on from the Connectivity screen.")
+        val adapter = band.adapter
+        if (!has(bluetoothPermissions())) notes.append(" Bluetooth permission is off, so I cannot connect a wristband yet.")
+        else if (adapter != null && !adapter.isEnabled) {
+            systemSettingsOpener?.invoke(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+            notes.append(" Bluetooth is turned off. I have asked Android to turn it on.")
+        }
+        return notes.toString()
+    }
+
     fun activateVoice() {
-        withPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+        withPermissions(setupPermissions(withMic = true)) {
             store.onboarded = true
             open(Screen.HOME)
-            say(
-                WELCOME + if (granted) "" else " Microphone permission is off, so I cannot hear you yet. " +
-                    "Tap the microphone when you want to allow it."
-            )
+            say(WELCOME + setupNotes(withMic = true))
         }
     }
 
     fun continueWithoutVoice() {
-        store.onboarded = true
-        open(Screen.HOME)
-        say("Welcome to Path Pulse. Voice commands are off for now. Tap the microphone at any time to turn them on.")
+        withPermissions(setupPermissions(withMic = false)) {
+            store.onboarded = true
+            open(Screen.HOME)
+            say("Welcome to Path Pulse. Voice commands are off for now. Tap the microphone at any time to turn them on." + setupNotes(withMic = false))
+        }
     }
 
     fun replayWelcome() = say("$WELCOME $SAFETY")
@@ -253,12 +291,17 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         when (ask) {
             is Ask.NavigateTo -> navigateTo(ask.destination)
             is Ask.FindNearest -> say(outdoorUnavailable())
-            is Ask.PickOption, Ask.AnotherOption -> say("There is no list to choose from at the moment.")
+            is Ask.PickOption -> {
+                val choice = (waiting as? Pending.PickBand)?.choices?.getOrNull(ask.index)
+                if (choice != null) pickDevice(choice.address) else say("There is no list to choose from at the moment.")
+            }
+            Ask.AnotherOption -> say("There is no list to choose from at the moment.")
             Ask.Yes -> {
                 pending = null
                 when (waiting) {
                     is Pending.SchoolTo -> startSchoolRoute(waiting.place)
                     Pending.ResetSettings -> resetSettings()
+                    is Pending.PickBand -> waiting.choices.firstOrNull()?.let { pickDevice(it.address) }
                     null -> say("Okay. What would you like to do?")
                 }
             }
@@ -579,28 +622,155 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Wristband ----------
 
+    private fun note(text: String) = _ui.update { it.copy(bandNote = text) }
+
+    /** Checks everything a Bluetooth search needs, asking Android for what is missing. */
+    private fun whenBluetoothReady(then: () -> Unit) {
+        val adapter = band.adapter
+        if (adapter == null) {
+            note("This phone has no Bluetooth.")
+            say("This phone does not support Bluetooth, so I cannot connect a wristband.")
+            return
+        }
+        withPermissions(bluetoothPermissions()) { granted ->
+            when {
+                !granted -> {
+                    note("Bluetooth permission is not allowed. Allow Nearby devices for Path Pulse in the phone's app settings.")
+                    systemSettingsOpener?.invoke(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    say("I can't search for your wristband because the Bluetooth permission is off. I have opened the app settings. Choose Permissions, allow Nearby devices, then come back and try again.")
+                }
+                !adapter.isEnabled -> {
+                    note("Bluetooth is turned off.")
+                    systemSettingsOpener?.invoke(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                    say("Bluetooth is turned off. I have asked Android to turn it on. When it is on, say connect my wristband again.")
+                }
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+                    !LocationManagerCompat.isLocationEnabled(ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager) -> {
+                    note("Location is turned off. This Android version needs it on to search for Bluetooth devices.")
+                    systemSettingsOpener?.invoke(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    say("On this Android version, location must be turned on before I can search for Bluetooth devices. Please turn it on, then try again.")
+                }
+                else -> then()
+            }
+        }
+    }
+
+    /** Connects to the saved wristband, or searches for one if none is saved or it cannot be reached. */
     fun connectBand() {
         if (band.state == BandState.CONNECTED) {
             say("Your wristband is already connected.")
             return
         }
         if (band.state != BandState.DISCONNECTED) return
-        val adapter = band.adapter
-        if (adapter == null) {
-            say("This phone does not support Bluetooth, so I cannot connect a wristband.")
+        val saved = store.bands.firstOrNull()
+        if (saved == null) searchBands() else connectSaved(saved.address)
+    }
+
+    /** Connects to one of the saved wristbands. */
+    fun connectSaved(address: String) {
+        if (band.state != BandState.DISCONNECTED) return
+        val saved = store.bands.firstOrNull { it.address == address } ?: return
+        whenBluetoothReady {
+            reconnecting = false
+            triedSaved = true
+            note("Connecting to ${saved.name}.")
+            say("Connecting to ${saved.name}.")
+            if (!band.connectTo(saved.address, saved.name)) onBandEvent(BandEvent.CONNECT_FAILED)
+        }
+    }
+
+    fun renameBand(address: String, newName: String) {
+        val name = newName.trim().take(30)
+        if (name.isEmpty()) return
+        store.bands = store.bands.map { if (it.address == address) it.copy(name = name) else it }
+        _ui.update { it.copy(savedBands = store.bands) }
+        say("The wristband is now called $name.")
+    }
+
+    private fun rememberBand(address: String, name: String): SavedBand {
+        val old = store.bands
+        val entry = old.firstOrNull { it.address == address } ?: SavedBand(address, name)
+        store.bands = listOf(entry) + old.filter { it.address != address }
+        _ui.update { it.copy(savedBands = store.bands, found = emptyList()) }
+        return entry
+    }
+
+    /** Searches for all nearby Bluetooth Low Energy devices and lists them. */
+    fun searchBands() {
+        if (band.state == BandState.CONNECTED) {
+            say("Your wristband is already connected. Disconnect it first to search for another one.")
             return
         }
-        withPermissions(bluetoothPermissions()) { granted ->
-            when {
-                !granted -> say("I can't search for your wristband because Bluetooth permission is off.")
-                !adapter.isEnabled -> say("Bluetooth is turned off. Please turn Bluetooth on, then say connect my wristband.")
-                else -> {
-                    reconnecting = false
-                    say("Searching for your Path Pulse wristband.")
-                    band.connect()
-                }
+        if (band.state != BandState.DISCONNECTED) return
+        whenBluetoothReady {
+            reconnecting = false
+            triedSaved = false
+            matchSeen = false
+            if (band.startScan()) {
+                note("Searching for Bluetooth devices nearby.")
+                say("Searching for your Path Pulse wristband.")
+            } else {
+                note("The Bluetooth search could not start.")
+                say("I couldn't start the Bluetooth search. Please check that Bluetooth is on.")
             }
         }
+    }
+
+    private fun onDevicesFound(list: List<FoundDevice>) {
+        _ui.update { it.copy(found = list) }
+        if (band.state == BandState.SCANNING) {
+            note("Searching. ${list.size} ${if (list.size == 1) "device" else "devices"} found so far.")
+            // Once a Path Pulse wristband is seen, wait a moment for any others, then stop searching.
+            if (!matchSeen && list.any { it.isPathPulse }) {
+                matchSeen = true
+                main.postDelayed({ band.finishScan() }, 2500)
+            }
+        }
+    }
+
+    private fun onScanDone() {
+        val all = _ui.value.found
+        val bands = all.filter { it.isPathPulse }
+        when {
+            bands.size == 1 -> {
+                say("I found your Path Pulse wristband. Connecting.")
+                pickDevice(bands.first().address, announce = false)
+            }
+            bands.size > 1 -> {
+                pending = Pending.PickBand(bands)
+                note("${bands.size} Path Pulse wristbands found. Choose one.")
+                say("I found ${bands.size} Path Pulse wristbands. Say the first one or the second one, or choose one on the screen.")
+            }
+            else -> {
+                val others = if (all.isEmpty()) "No Bluetooth devices were found nearby."
+                else "${all.size} other Bluetooth ${if (all.size == 1) "device was" else "devices were"} found. They are listed on the screen in case your wristband uses a different name."
+                note("No Path Pulse wristband found. $others")
+                say("I couldn't find your Path Pulse wristband. Please check that it is powered on and Bluetooth is enabled. $others")
+            }
+        }
+    }
+
+    /** Connects to a device chosen from the list. The link is only accepted if it offers the Path Pulse service. */
+    fun pickDevice(address: String, announce: Boolean = true) {
+        if (band.state == BandState.CONNECTED || band.state == BandState.CONNECTING) return
+        val device = _ui.value.found.firstOrNull { it.address == address }
+        val name = device?.name.orEmpty()
+        whenBluetoothReady {
+            triedSaved = false
+            reconnecting = false
+            note("Connecting to ${name.ifEmpty { "the selected device" }}.")
+            if (announce) say("Connecting to ${name.ifEmpty { "the selected device" }}.")
+            if (!band.connectTo(address, name)) onBandEvent(BandEvent.CONNECT_FAILED)
+        }
+    }
+
+    fun forgetBand(address: String) {
+        val entry = store.bands.firstOrNull { it.address == address } ?: return
+        if (band.state != BandState.DISCONNECTED && band.deviceAddress == address) band.disconnect()
+        store.bands = store.bands.filter { it.address != address }
+        _ui.update { it.copy(savedBands = store.bands) }
+        note("${entry.name} is no longer saved.")
+        say("I have forgotten ${entry.name}.")
     }
 
     fun disconnectBand() {
@@ -610,6 +780,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         }
         reconnecting = false
         band.disconnect()
+        note("Disconnected.")
         say("Your wristband is disconnected.")
     }
 
@@ -625,28 +796,55 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     private fun onBandEvent(event: BandEvent) {
         when (event) {
             BandEvent.CONNECTED -> {
+                val entry = rememberBand(band.deviceAddress, band.deviceName)
+                note("Connected to ${entry.name}. It is saved, so next time it connects without a search.")
                 band.send(VibrationCommand.CONFIRM)
-                say(if (reconnecting) "Your wristband has reconnected." else "Your wristband is connected.")
+                say(if (reconnecting) "Your wristband has reconnected." else "Your wristband is connected and saved.")
                 reconnecting = false
             }
-            BandEvent.NOT_FOUND ->
-                if (reconnecting) {
+            BandEvent.SCAN_DONE -> onScanDone()
+            BandEvent.SCAN_FAILED -> {
+                note("Android stopped the Bluetooth search. Turn Bluetooth off and on, then try again.")
+                say("The Bluetooth search failed on this phone. Please turn Bluetooth off and on, then try again.")
+            }
+            BandEvent.SERVICE_MISSING -> {
+                note("That device does not offer the Path Pulse service, so it was not connected.")
+                say("That device is not a Path Pulse wristband, so I did not connect to it.")
+            }
+            BandEvent.CONNECT_FAILED ->
+                if (reconnecting && reconnectTries > 0) {
+                    reconnectTries--
+                    if (!band.connectTo(band.deviceAddress, band.deviceName)) {
+                        reconnecting = false
+                        say("I could not reconnect your wristband, so I have stopped trying. I will keep speaking directions.")
+                    }
+                } else if (reconnecting) {
                     reconnecting = false
+                    note("Could not reconnect.")
                     say("I could not reconnect your wristband, so I have stopped trying. I will keep speaking directions.")
+                } else if (triedSaved) {
+                    // The saved wristband did not answer. It may be off, or it may be a different one now.
+                    triedSaved = false
+                    matchSeen = false
+                    if (band.startScan()) {
+                        note("The saved wristband did not answer. Searching nearby.")
+                        say("I couldn't reach your saved wristband. I am searching for wristbands nearby.")
+                    } else {
+                        say("I couldn't connect to your wristband. Please check that it is powered on and close by.")
+                    }
                 } else {
-                    say("I couldn't find your Path Pulse wristband. Please check that it is powered on and Bluetooth is enabled.")
+                    note("The connection failed. Keep the wristband close and powered on.")
+                    say("I couldn't connect to your wristband. Please check that it is powered on and close by.")
                 }
-            BandEvent.SERVICE_MISSING -> say("I found a device, but it does not offer the Path Pulse service, so I did not connect.")
-            BandEvent.CONNECT_FAILED -> {
-                reconnecting = false
-                say("I couldn't connect to your wristband. Please check that it is powered on and close by.")
-            }
             BandEvent.LOST ->
                 if (settings.on(Toggle.AUTO_RECONNECT) && has(bluetoothPermissions()) && band.adapter?.isEnabled == true) {
                     reconnecting = true
+                    reconnectTries = 2
+                    note("The wristband disconnected. Trying to reconnect.")
                     say("Your wristband has disconnected. I am trying to reconnect.")
-                    band.connect(timeoutMs = 30_000)
+                    band.connectTo(band.deviceAddress, band.deviceName)
                 } else {
+                    note("The wristband disconnected.")
                     say("Your wristband has disconnected.")
                 }
             BandEvent.WRITE_FAILED -> say("The wristband did not receive the last signal.")
@@ -728,6 +926,10 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             BandState.CONNECTING -> ConnItem("Wristband", "Connecting", false)
             BandState.DISCONNECTED -> ConnItem("Wristband", "Not connected", false, ConnAction.CONNECT_BAND)
         }
+        if (adapter != null) {
+            items += if (has(bluetoothPermissions())) ConnItem("Bluetooth permission", "Allowed", true)
+            else ConnItem("Bluetooth permission", "Not allowed", false, ConnAction.BLUETOOTH_PERMISSION)
+        }
         items += when {
             adapter == null -> ConnItem("Bluetooth", "Not supported on this phone", false)
             adapter.isEnabled -> ConnItem("Bluetooth", "On", true)
@@ -787,16 +989,31 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         when (action) {
             ConnAction.CONNECT_BAND -> connectBand()
             ConnAction.DISCONNECT_BAND -> disconnectBand()
-            ConnAction.BLUETOOTH_SETTINGS -> systemSettingsOpener?.invoke(Settings.ACTION_BLUETOOTH_SETTINGS)
+            ConnAction.BLUETOOTH_SETTINGS ->
+                if (has(bluetoothPermissions())) systemSettingsOpener?.invoke(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                else systemSettingsOpener?.invoke(Settings.ACTION_BLUETOOTH_SETTINGS)
+            ConnAction.BLUETOOTH_PERMISSION ->
+                withPermissions(bluetoothPermissions()) { ok ->
+                    if (ok) say("Bluetooth is allowed.") else {
+                        systemSettingsOpener?.invoke(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        say("Bluetooth is still not allowed. I have opened the app settings. Choose Permissions and allow Nearby devices.")
+                    }
+                }
             ConnAction.LOCATION_SETTINGS -> systemSettingsOpener?.invoke(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             ConnAction.VOICE_SETTINGS -> systemSettingsOpener?.invoke("com.android.settings.TTS_SETTINGS")
             ConnAction.LOCATION_PERMISSION ->
                 withPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), needAll = false) { ok ->
-                    say(if (ok) "Location is allowed." else "Location is still not allowed. You can change it in the phone's app settings.")
+                    if (ok) say("Location is allowed.") else {
+                        systemSettingsOpener?.invoke(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        say("Location is still not allowed. I have opened the app settings. Choose Permissions and allow Location.")
+                    }
                 }
             ConnAction.MIC_PERMISSION ->
                 withPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { ok ->
-                    say(if (ok) "The microphone is allowed." else "The microphone is still not allowed. You can change it in the phone's app settings.")
+                    if (ok) say("The microphone is allowed.") else {
+                        systemSettingsOpener?.invoke(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        say("The microphone is still not allowed. I have opened the app settings. Choose Permissions and allow Microphone.")
+                    }
                 }
             ConnAction.MAP_HELP -> say(outdoorUnavailable())
         }

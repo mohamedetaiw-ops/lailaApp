@@ -19,27 +19,27 @@ jobs:
           gradle-version: 8.14.3
       - name: Core tests
         run: gradle :core:test
-      - name: Build debug APK
+      - name: Build release APK
         if: hashFiles('app/build.gradle.kts') != ''
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
-        run: gradle :app:assembleDebug
+        run: gradle :app:assembleRelease
       - uses: actions/upload-artifact@v4
         if: hashFiles('app/build.gradle.kts') != ''
         with:
-          name: path-pulse-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: path-pulse-apk
+          path: app/build/outputs/apk/release/*.apk
       - name: Publish the APK as a file on the apk branch
         if: github.event_name == 'push' && github.ref != 'refs/heads/apk'
         run: |
           mkdir apk-out
-          cp app/build/outputs/apk/debug/app-debug.apk apk-out/path-pulse-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk apk-out/path-pulse.apk
           cd apk-out
           git init -q -b apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -q -m "Path Pulse debug APK built from ${GITHUB_SHA}"
+          git commit -q -m "Path Pulse APK built from ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
   prototype:
     runs-on: ubuntu-latest

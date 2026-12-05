@@ -56,13 +56,13 @@ fun ActivateScreen(vm: AssistantViewModel) {
         }
         ScreenTitle("Welcome. Let's turn on your voice assistant.", color = Pp.Cream)
         Text(
-            "Path Pulse needs your permission before it can hear you. It asks for each permission only when it is needed.",
+            "Path Pulse will now ask Android for three permissions. You can change any of them later in the Connectivity screen.",
             fontSize = 17.sp, color = Pp.Powder,
         )
         PpCard(color = Pp.Navy2, contentColor = Pp.Cream, border = null) {
             Text("Microphone. Used only while the assistant is listening. Nothing is recorded or stored.", fontSize = 17.sp)
             Spacer(Modifier.height(10.dp))
-            Text("Location. Used to tell you where you are.", fontSize = 17.sp)
+            Text("Location. Used to tell you where you are. Older Android versions also need it to search for Bluetooth devices.", fontSize = 17.sp)
             Spacer(Modifier.height(10.dp))
             Text("Nearby devices. Used to connect your wristband over Bluetooth.", fontSize = 17.sp)
         }
@@ -342,20 +342,84 @@ fun WristbandScreen(vm: AssistantViewModel, state: UiState) {
                 }
             }
         }
-        if (connected) {
-            PpButton("Disconnect wristband", { vm.disconnectBand() }, Modifier.fillMaxWidth(), container = Pp.White, content = Pp.Navy, outlined = true, minHeight = 64.dp, fontSize = 20.sp)
-        } else {
-            PpButton("Connect wristband", { vm.connectBand() }, Modifier.fillMaxWidth(), container = Pp.Turquoise, content = Pp.Navy, minHeight = 64.dp, fontSize = 20.sp)
+        if (state.bandNote.isNotBlank()) {
+            Text(state.bandNote, fontSize = 16.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        when {
+            connected -> PpButton("Disconnect wristband", { vm.disconnectBand() }, Modifier.fillMaxWidth(), container = Pp.White, content = Pp.Navy, outlined = true, minHeight = 64.dp, fontSize = 20.sp)
+            state.band == BandState.SCANNING || state.band == BandState.CONNECTING ->
+                PpButton("Cancel", { vm.disconnectBand() }, Modifier.fillMaxWidth(), container = Pp.White, content = Pp.Navy, outlined = true, minHeight = 64.dp, fontSize = 20.sp)
+            else -> PpButton(
+                if (state.savedBands.isEmpty()) "Search for wristbands" else "Search for a new wristband",
+                { vm.searchBands() }, Modifier.fillMaxWidth(),
+                container = if (state.savedBands.isEmpty()) Pp.Turquoise else Pp.White, content = Pp.Navy,
+                outlined = state.savedBands.isNotEmpty(), minHeight = 64.dp, fontSize = 20.sp,
+            )
+        }
+        if (state.savedBands.isNotEmpty()) {
+            Label("Saved wristbands")
+            for (saved in state.savedBands) SavedBandCard(vm, saved, canConnect = state.band == BandState.DISCONNECTED)
+        }
+        if (!connected && state.found.isNotEmpty()) {
+            Label("Devices found nearby")
+            for (device in state.found.take(25)) {
+                val title = device.name.ifEmpty { "Unnamed device" }
+                val detail = (if (device.isPathPulse) "Path Pulse wristband. " else "") + device.signal + ". " + device.address
+                Surface(
+                    onClick = { vm.pickDevice(device.address) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).semantics { contentDescription = "Connect to $title. $detail" },
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (device.isPathPulse) Pp.Yellow else Pp.White,
+                    contentColor = Pp.Navy,
+                    border = BorderStroke(2.dp, if (device.isPathPulse) Pp.Navy else Pp.Powder),
+                ) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+                        Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(detail, fontSize = 14.sp, color = Pp.Slate)
+                    }
+                }
+            }
         }
         Label("Test the signals")
         TestButton("Test left", "2 short pulses") { vm.testSignal(VibrationCommand.LEFT) }
         TestButton("Test right", "3 short pulses") { vm.testSignal(VibrationCommand.RIGHT) }
         TestButton("Test arrival", "1 long pulse") { vm.testSignal(VibrationCommand.ARRIVED) }
         PpButton("Stop the motor", { vm.testSignal(VibrationCommand.STOP) }, Modifier.fillMaxWidth(), minHeight = 60.dp, fontSize = 20.sp)
-        Text("Say \"Connect my wristband\" or \"Test the left vibration\". The status above always shows the real Bluetooth link.", fontSize = 15.sp)
+        Text("Say \"Connect my wristband\" or \"Test the left vibration\". The status above always shows the real Bluetooth link. Connect the wristband here, not in Android's Bluetooth settings.", fontSize = 15.sp)
         PpCard(color = Pp.Powder, border = null) {
             Label("Path Pulse Assistant", color = Pp.Navy)
             Text(state.reply, fontSize = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun SavedBandCard(vm: AssistantViewModel, saved: SavedBand, canConnect: Boolean) {
+    var renaming by remember(saved.address) { mutableStateOf(false) }
+    var newName by remember(saved.address, saved.name) { mutableStateOf(saved.name) }
+    PpCard {
+        Text(saved.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(saved.address, fontSize = 14.sp, color = Pp.Slate)
+        Spacer(Modifier.height(10.dp))
+        if (renaming) {
+            OutlinedTextField(
+                value = newName, onValueChange = { newName = it.take(30) }, singleLine = true,
+                label = { Text("New name") }, modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PpButton("Save name", { vm.renameBand(saved.address, newName); renaming = false }, Modifier.weight(1f), container = Pp.Turquoise, content = Pp.Navy)
+                PpButton("Cancel", { renaming = false; newName = saved.name }, Modifier.weight(1f), container = Pp.White, content = Pp.Navy, outlined = true)
+            }
+        } else {
+            if (canConnect) {
+                PpButton("Connect to ${saved.name}", { vm.connectSaved(saved.address) }, Modifier.fillMaxWidth(), container = Pp.Turquoise, content = Pp.Navy, minHeight = 60.dp, fontSize = 19.sp)
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PpButton("Rename", { renaming = true }, Modifier.weight(1f), container = Pp.White, content = Pp.Navy, outlined = true)
+                PpButton("Forget", { vm.forgetBand(saved.address) }, Modifier.weight(1f), container = Pp.White, content = Pp.Navy, outlined = true)
+            }
         }
     }
 }

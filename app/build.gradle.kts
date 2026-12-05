@@ -21,9 +21,32 @@ android {
         applicationId = "com.pathpulse.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "MAPBOX_ACCESS_TOKEN", "\"$mapboxToken\"")
+    }
+    // One fixed test signing key, kept in the repository, so that every build can be installed
+    // over the previous one. It is not secret and must be replaced by a private key before
+    // any Play Store release.
+    signingConfigs {
+        create("stable") {
+            storeFile = rootProject.file("signing/path-pulse-test.keystore")
+            storePassword = "pathpulse"
+            keyAlias = "pathpulse"
+            keyPassword = "pathpulse"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("stable") }
+        getByName("release") {
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("stable")
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

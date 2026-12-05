@@ -9,7 +9,6 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -24,18 +23,25 @@ import java.util.UUID
 
 enum class BandState { DISCONNECTED, SCANNING, CONNECTING, CONNECTED }
 
-enum class BandEvent { CONNECTED, NOT_FOUND, SERVICE_MISSING, CONNECT_FAILED, LOST, WRITE_FAILED }
+enum class BandEvent { CONNECTED, SCAN_DONE, SCAN_FAILED, SERVICE_MISSING, CONNECT_FAILED, LOST, WRITE_FAILED }
+
+/** A Bluetooth Low Energy device seen during a search. */
+data class FoundDevice(val address: String, val name: String, val rssi: Int, val isPathPulse: Boolean) {
+    val signal: String get() = if (rssi >= -60) "Strong signal" else if (rssi >= -80) "Medium signal" else "Weak signal"
+}
 
 /**
  * Real Bluetooth Low Energy link to the Path Pulse wristband.
- * The state only becomes CONNECTED after the writable characteristic has been found.
- * The caller must hold the Bluetooth permissions before calling [connect].
+ * A search lists every nearby BLE device and marks the ones that are Path Pulse wristbands.
+ * The state only becomes CONNECTED after the writable characteristic has been found on the device.
+ * The caller must hold the Bluetooth permissions before calling [startScan] or [connectTo].
  */
 @SuppressLint("MissingPermission")
 class WristbandManager(
     private val context: Context,
     private val onState: (BandState) -> Unit,
     private val onEvent: (BandEvent) -> Unit,
+    private val onDevices: (List<FoundDevice>) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val serviceUuid = UUID.fromString(WristbandBle.SERVICE_UUID)
@@ -45,8 +51,15 @@ class WristbandManager(
     private var writer: BluetoothGattCharacteristic? = null
     private var userAskedToDisconnect = false
     private var lastSendAt = 0L
+    private val found = LinkedHashMap<String, FoundDevice>()
 
     var state = BandState.DISCONNECTED
+        private set
+
+    /** Name and address of the device that is connected or being connected. */
+    var deviceName: String = ""
+        private set
+    var deviceAddress: String = ""
         private set
 
     val adapter: BluetoothAdapter?
@@ -61,29 +74,93 @@ class WristbandManager(
         main.post { onEvent(e) }
     }
 
-    private val stopScanTask = Runnable {
-        if (state == BandState.SCANNING) {
-            stopScan()
+    // ---------- Searching ----------
+
+    private val scanTimeout = Runnable { finishScan() }
+
+    private val connectTimeout = Runnable {
+        if (state == BandState.CONNECTING) {
+            userAskedToDisconnect = true
+            try {
+                gatt?.disconnect()
+                gatt?.close()
+            } catch (_: Exception) {
+            }
+            gatt = null
+            writer = null
             setState(BandState.DISCONNECTED)
-            event(BandEvent.NOT_FOUND)
+            event(BandEvent.CONNECT_FAILED)
         }
     }
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (state != BandState.SCANNING) return
-            stopScan()
-            main.removeCallbacks(stopScanTask)
-            setState(BandState.CONNECTING)
-            gatt = result.device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            val record = result.scanRecord
+            val name = (record?.deviceName ?: result.device.name ?: "").trim()
+            val hasService = record?.serviceUuids?.contains(ParcelUuid(serviceUuid)) == true
+            val isBand = hasService || name.equals(WristbandBle.DEVICE_NAME, ignoreCase = true) ||
+                name.replace(" ", "").equals("PATHPULSE", ignoreCase = true)
+            val address = result.device.address
+            val before = found[address]
+            // A later packet may carry less detail than an earlier one, so keep the best of both.
+            found[address] = FoundDevice(
+                address = address,
+                name = name.ifEmpty { before?.name ?: "" },
+                rssi = result.rssi,
+                isPathPulse = isBand || before?.isPathPulse == true,
+            )
+            publishDevices()
         }
 
         override fun onScanFailed(errorCode: Int) {
-            main.removeCallbacks(stopScanTask)
+            main.removeCallbacks(scanTimeout)
             setState(BandState.DISCONNECTED)
-            event(BandEvent.CONNECT_FAILED)
+            event(BandEvent.SCAN_FAILED)
         }
     }
+
+    private fun publishDevices() {
+        val list = found.values.sortedWith(
+            compareByDescending<FoundDevice> { it.isPathPulse }.thenByDescending { it.name.isNotEmpty() }.thenByDescending { it.rssi }
+        )
+        main.post { onDevices(list) }
+    }
+
+    /** Searches for every nearby BLE device. Ends with SCAN_DONE after [timeoutMs] or when [finishScan] is called. */
+    fun startScan(timeoutMs: Long = 12_000): Boolean {
+        if (state != BandState.DISCONNECTED) return false
+        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: return false
+        found.clear()
+        publishDevices()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        setState(BandState.SCANNING)
+        try {
+            scanner.startScan(null, settings, scanCallback)
+        } catch (_: Exception) {
+            setState(BandState.DISCONNECTED)
+            return false
+        }
+        main.postDelayed(scanTimeout, timeoutMs)
+        return true
+    }
+
+    fun finishScan() {
+        if (state != BandState.SCANNING) return
+        main.removeCallbacks(scanTimeout)
+        stopScan()
+        setState(BandState.DISCONNECTED)
+        event(BandEvent.SCAN_DONE)
+    }
+
+    private fun stopScan() {
+        try {
+            adapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    // ---------- Connecting ----------
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
@@ -92,16 +169,18 @@ class WristbandManager(
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 val wasConnected = state == BandState.CONNECTED
                 val wasConnecting = state == BandState.CONNECTING
+                main.removeCallbacks(connectTimeout)
                 writer = null
                 g.close()
                 if (gatt == g) gatt = null
                 setState(BandState.DISCONNECTED)
                 if (wasConnected && !userAskedToDisconnect) event(BandEvent.LOST)
-                else if (wasConnecting) event(BandEvent.CONNECT_FAILED)
+                else if (wasConnecting && !userAskedToDisconnect) event(BandEvent.CONNECT_FAILED)
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            main.removeCallbacks(connectTimeout)
             val characteristic = g.getService(serviceUuid)?.getCharacteristic(writeUuid)
             if (status != BluetoothGatt.GATT_SUCCESS || characteristic == null) {
                 event(BandEvent.SERVICE_MISSING)
@@ -119,35 +198,33 @@ class WristbandManager(
         }
     }
 
-    /** Scans for the wristband and connects to the first one found. Reports NOT_FOUND after [timeoutMs]. */
-    fun connect(timeoutMs: Long = 10_000) {
-        if (state != BandState.DISCONNECTED) return
-        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner
-        if (scanner == null) {
-            event(BandEvent.CONNECT_FAILED)
-            return
+    /** Connects to one device by its address, then checks that it offers the Path Pulse service. */
+    fun connectTo(address: String, name: String = "", timeoutMs: Long = 12_000): Boolean {
+        if (state == BandState.SCANNING) {
+            main.removeCallbacks(scanTimeout)
+            stopScan()
+            setState(BandState.DISCONNECTED)
+        }
+        if (state != BandState.DISCONNECTED) return false
+        val a = adapter?.takeIf { it.isEnabled } ?: return false
+        val device = try {
+            a.getRemoteDevice(address)
+        } catch (_: IllegalArgumentException) {
+            return false
         }
         userAskedToDisconnect = false
-        val filters = listOf(
-            ScanFilter.Builder().setServiceUuid(ParcelUuid(serviceUuid)).build(),
-            ScanFilter.Builder().setDeviceName(WristbandBle.DEVICE_NAME).build(),
-        )
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        setState(BandState.SCANNING)
-        scanner.startScan(filters, settings, scanCallback)
-        main.postDelayed(stopScanTask, timeoutMs)
-    }
-
-    private fun stopScan() {
-        try {
-            adapter?.bluetoothLeScanner?.stopScan(scanCallback)
-        } catch (_: Exception) {
-        }
+        deviceAddress = address
+        deviceName = name.ifEmpty { found[address]?.name ?: "" }.ifEmpty { WristbandBle.DEVICE_NAME }
+        setState(BandState.CONNECTING)
+        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        main.postDelayed(connectTimeout, timeoutMs)
+        return true
     }
 
     fun disconnect() {
         userAskedToDisconnect = true
-        main.removeCallbacks(stopScanTask)
+        main.removeCallbacks(scanTimeout)
+        main.removeCallbacks(connectTimeout)
         main.removeCallbacksAndMessages(SEND_TOKEN)
         if (state == BandState.SCANNING) {
             stopScan()
@@ -162,6 +239,8 @@ class WristbandManager(
         if (state == BandState.CONNECTED) write(VibrationCommand.STOP)
         g.disconnect()
     }
+
+    // ---------- Sending ----------
 
     /**
      * Sends one command. Stop goes out at once. Other commands keep a minimum gap so patterns never overlap.
@@ -185,8 +264,7 @@ class WristbandManager(
         val g = gatt
         val c = writer
         if (g == null || c == null || state != BandState.CONNECTED) return
-        val ok = writeCompat(g, c, command.payload)
-        if (!ok) event(BandEvent.WRITE_FAILED)
+        if (!writeCompat(g, c, command.payload)) event(BandEvent.WRITE_FAILED)
     }
 
     @Suppress("DEPRECATION")

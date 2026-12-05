@@ -1,6 +1,8 @@
 package com.pathpulse.app
 
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,7 +31,11 @@ class MainActivity : ComponentActivity() {
         }
         vm.systemSettingsOpener = { action ->
             try {
-                startActivity(Intent(action))
+                val intent = Intent(action)
+                if (action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+                    intent.data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
             } catch (_: Exception) {
             }
         }

@@ -22,7 +22,7 @@ gradle :core:test
 
 ## Building the app
 
-Every push runs the Build workflow in GitHub Actions. The debug APK is attached to the run as the `path-pulse-debug-apk` artifact. Locally, open the project in Android Studio or run `gradle :app:assembleDebug`.
+Every push runs the Build workflow in GitHub Actions. The APK is attached to the run as the `path-pulse-apk` artifact and is also published as `path-pulse.apk` on the `apk` branch. It is signed with the fixed test key in `signing/`, so each build installs over the previous one. Locally, open the project in Android Studio or run `gradle :app:assembleRelease`.
 
 ## Wristband protocol
 

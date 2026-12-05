@@ -25,6 +25,8 @@ data class AppSettings(
     fun on(t: Toggle): Boolean = toggles[t] ?: t.default
 }
 
+data class SavedBand(val address: String, val name: String)
+
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("path_pulse", Context.MODE_PRIVATE)
 
@@ -35,6 +37,12 @@ class SettingsStore(context: Context) {
     var schoolStart: String?
         get() = prefs.getString("school_start", null)
         set(v) = prefs.edit().putString("school_start", v).apply()
+
+    /** Saved wristbands, most recently used first. */
+    var bands: List<SavedBand>
+        get() = prefs.getString("bands", "").orEmpty().split("\n")
+            .mapNotNull { line -> line.split("\t").takeIf { it.size == 2 && it[0].isNotBlank() }?.let { SavedBand(it[0], it[1]) } }
+        set(v) = prefs.edit().putString("bands", v.joinToString("\n") { it.address + "\t" + it.name.replace("\t", " ").replace("\n", " ") }).apply()
 
     fun load(): AppSettings = AppSettings(
         volume = prefs.getFloat("volume", 0.8f),
