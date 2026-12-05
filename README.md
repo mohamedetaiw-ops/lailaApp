@@ -12,13 +12,17 @@ Path Pulse is an additional navigation aid. It does not replace a white cane, a 
 | --- | --- | --- |
 | `core/` | Pure Kotlin logic: voice command parser, school map routing, wristband protocol. Unit tested. | Working |
 | `firmware/` | Arduino sketch for the ESP32 wristband | Written, not yet tested on hardware |
-| `app/` | Android app (Kotlin, Jetpack Compose) | Not started |
+| `app/` | Android app (Kotlin, Jetpack Compose): assistant, speech, wristband BLE, School Navigation, settings, connectivity | Builds in GitHub Actions. Outdoor Mapbox map not built yet |
 
 ## Running the tests
 
 ```
 gradle :core:test
 ```
+
+## Building the app
+
+Every push runs the Build workflow in GitHub Actions. The debug APK is attached to the run as the `path-pulse-debug-apk` artifact. Locally, open the project in Android Studio or run `gradle :app:assembleDebug`.
 
 ## Wristband protocol
 
